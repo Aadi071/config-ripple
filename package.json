@@ -1,0 +1,62 @@
+{
+  "name": "config-ripple",
+  "version": "0.1.0",
+  "description": "See how a pull request changes the final ESLint and TypeScript settings.",
+  "keywords": [
+    "eslint",
+    "typescript",
+    "tsconfig",
+    "config",
+    "github-actions",
+    "pull-request",
+    "dependabot",
+    "renovate"
+  ],
+  "license": "MIT",
+  "author": "Aadi071",
+  "homepage": "https://github.com/Aadi071/config-ripple#readme",
+  "bugs": "https://github.com/Aadi071/config-ripple/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Aadi071/config-ripple.git"
+  },
+  "type": "module",
+  "bin": {
+    "config-ripple": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./schema/*": "./schema/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "schema"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc",
+    "test": "npm run build && vitest run",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@actions/core": "^3.0.1",
+    "@actions/github": "^9.1.1",
+    "picomatch": "^4.0.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/picomatch": "^4.0.3",
+    "ajv": "^8.20.0",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
