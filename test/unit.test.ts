@@ -127,6 +127,14 @@ describe("report", () => {
     expect(output).toContain("2 settings changed: 2 hidden.");
   });
 
+  test("a comment starts sentences with a capital, but keeps the spelling of file names", () => {
+    const hidden = report([change("no-var", undefined, ["error"])]);
+    expect(markdown(hidden)).toContain("\nNo ESLint config file in this repo changed.");
+    const intended = report([change("no-var", undefined, ["error"], { label: "possibly-intended" })]);
+    intended.tools[0]!.changedConfigFiles = ["eslint.config.js"];
+    expect(markdown(intended)).toMatch(/\neslint.*config.*js.* changed too\.\n/);
+  });
+
   test("two long values are cut where they differ, and the kinds of files are named", () => {
     const names = Array.from({ length: 60 }, (_, i) => `name${i}`);
     const output = markdown(report([change("sort", ["error", names], ["error", names.with(50, "other")], { targets: ["a.md", "b/c.vue"] })]));
