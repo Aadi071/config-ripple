@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { promisify } from "node:util";
 import { SetupError } from "./types.js";
 
@@ -106,8 +106,13 @@ export async function addWorktree(root: string, commit: string, dir: string, noH
 
 /** Synchronous, so that it also works while the program is being stopped. */
 export function removeWorktree(root: string, dir: string): void {
-  // Delete it here first: this never follows links out of the folder, as pnpm creates.
-  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  // Git would delete the files itself, which is slow. When they are gone, it only forgets the checkout.
+  try {
+    renameSync(dir, `${dir}-old`);
+  } catch {
+    // On Windows, a program that still has a file open prevents this. Deleting can wait for it.
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
   try {
     execFileSync("git", ["worktree", "remove", "--force", dir], { cwd: root, stdio: "ignore", windowsHide: true });
   } catch {

@@ -10,6 +10,7 @@ export default defineConfig({
     testTimeout: 120_000,
     sequence: { concurrent: true },
     maxConcurrency: 4,
-    env: { TMPDIR: temporary, TEMP: temporary, TMP: temporary },
+    // With CI set, temporary folders are deleted at once instead of in the background.
+    env: { TMPDIR: temporary, TEMP: temporary, TMP: temporary, CI: "true" },
   },
 });

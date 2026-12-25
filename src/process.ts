@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { availableParallelism } from "node:os";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { availableParallelism, tmpdir } from "node:os";
 import path from "node:path";
 import { SetupError } from "./types.js";
 
@@ -84,10 +84,10 @@ export function run(command: string, args: string[], { cwd, timeout = 300_000, s
 let free = Math.min(4, availableParallelism());
 const waiting: (() => void)[] = [];
 
-/** Run a Node program without a shell, so arguments are never interpreted. */
-export async function runNode(file: string, args: string[], cwd: string): Promise<string> {
+/** Run a Node program without a shell, so arguments are never interpreted. Long programs should go first. */
+export async function runNode(file: string, args: string[], cwd: string, first = false): Promise<string> {
   if (free > 0) free--;
-  else await new Promise<void>((resolve) => waiting.push(resolve));
+  else await new Promise<void>((resolve) => (first ? waiting.unshift(resolve) : waiting.push(resolve)));
   try {
     return await run(process.execPath, [file, ...args], { cwd });
   } finally {
@@ -95,6 +95,19 @@ export async function runNode(file: string, args: string[], cwd: string): Promis
     if (next) next();
     else free++;
   }
+}
+
+/**
+ * Delete a temporary folder. On Windows, a large install can take longer to delete than to compare,
+ * so another program does it after this one ends. CI may stop that program, so there it is done at once.
+ */
+export function deleteFolder(folder: string): void {
+  const options = { recursive: true, force: true, maxRetries: 10, retryDelay: 200 };
+  if (process.env.CI) return rmSync(folder, options);
+  const code = `require("node:fs").rmSync(process.argv[1], ${JSON.stringify(options)})`;
+  spawn(process.execPath, ["-e", code, folder], { cwd: tmpdir(), detached: true, stdio: "ignore", windowsHide: true })
+    .on("error", () => rmSync(folder, options))
+    .unref();
 }
 
 function firstError(output: string): string {

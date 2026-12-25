@@ -34,12 +34,16 @@ describe("safety", () => {
     commit(dir, "break the package");
     git(dir, "checkout", "--quiet", "-B", "change");
     use(dir, upgrade[1].packages);
+    // The new version is read during the install. The check must not end while that still runs.
+    const slow = 'import { writeFileSync } from "node:fs";\nawait new Promise((resolve) => setTimeout(resolve, 5000));\nwriteFileSync("node_modules/read", "");\nexport default [];';
+    write(dir, { "eslint.config.js": slow });
     const before = state(dir);
     const { code: exit, stdout, stderr } = await cli(["--base", "main"], dir);
     expect(exit).toBe(2);
     expect(stderr).toContain("The base version could not be installed with npm");
     expect(stdout).toBe("");
     expect(state(dir)).toEqual(before);
+    expect(existsSync(path.join(dir, "node_modules/read"))).toBe(true);
   });
 
   test("install scripts do not run for the base version", async () => {
@@ -192,12 +196,19 @@ describe("Git", () => {
     expect(state(dir)).toEqual(before);
   });
 
-  test("nothing is left in the temporary folder", async () => {
+  test("nothing is left in the temporary folder", async ({ expect }) => {
     const dir = repo(...upgrade);
     const own = temporaryFolder();
-    const { code: exit } = await cli(["--base", "main"], dir, { TMPDIR: own, TEMP: own, TMP: own });
-    expect(exit).toBe(0);
     // Node itself may keep a compile cache there.
-    expect(readdirSync(own).filter((name) => name !== "node-compile-cache")).toEqual([]);
+    const left = (): string[] => readdirSync(own).filter((name) => name !== "node-compile-cache");
+    const before = state(dir);
+    const { code: inCi } = await cli(["--base", "main"], dir, { TMPDIR: own, TEMP: own, TMP: own });
+    expect(inCi).toBe(0);
+    expect(left()).toEqual([]);
+    // Elsewhere the folder is deleted in the background, but Git has forgotten the checkout at once.
+    const { code: elsewhere } = await cli(["--base", "main"], dir, { TMPDIR: own, TEMP: own, TMP: own, CI: "" });
+    expect(elsewhere).toBe(0);
+    expect(state(dir)).toEqual(before);
+    await expect.poll(left, { timeout: 30_000 }).toEqual([]);
   });
 });
