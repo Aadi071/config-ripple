@@ -1,0 +1,21 @@
+name: Wrong result
+description: A change is missing, is not real, or has the wrong label
+labels: [bug]
+body:
+  - type: textarea
+    id: output
+    attributes:
+      label: Output of `config-ripple --verbose`
+      description: Remove anything private first
+      render: text
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and why
+      description: For example, what `eslint --print-config` shows before and after
+    validations: { required: true }
+  - type: input
+    id: versions
+    attributes:
+      label: Versions of ESLint or TypeScript, and of your package manager
