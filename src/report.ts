@@ -147,7 +147,10 @@ export function markdown(report: Report, limit = 60_000): string {
   for (const tool of report.tools) for (const notice of tool.notices) lines.push(`> **Note:** ${plain(notice)}`, "");
 
   for (const { label, tool, changes } of sections(report)) {
-    lines.push(`#### ${TITLES[label]}: ${plain(nameOf(tool.name))} (${changes.length})`, "", `${plain(capital(explain(label, tool)))}.`, "");
+    const why = explain(label, tool);
+    // A file name at the start keeps its own spelling.
+    const sentence = label !== "hidden" && tool.changedConfigFiles.length ? why : capital(why);
+    lines.push(`#### ${TITLES[label]}: ${plain(nameOf(tool.name))} (${changes.length})`, "", `${plain(sentence)}.`, "");
     const head = [`| Setting | Before | After | ${capital(unit(tool.name))}s |`, "|---|---|---|---|"];
     const rows = changes.map((change) => {
       const { setting, before, after } = describe(change, 160);
