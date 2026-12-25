@@ -160,7 +160,7 @@ async function ask(folder: string, files: string[], versions: Set<string>, tempo
   const exchange = await mkdtemp(path.join(temporary, "eslint-"));
   const [input, output] = [path.join(exchange, "input.json"), path.join(exchange, "output.json")];
   await writeFile(input, JSON.stringify(files));
-  await runNode(WORKER, [installed.home, input, output], folder);
+  await runNode(WORKER, [installed.home, input, output], folder, true);
   return JSON.parse(await readFile(output, "utf8")) as WorkerOutput;
 }
 

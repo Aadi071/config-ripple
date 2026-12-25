@@ -35,7 +35,7 @@ You need Node 22.12 or newer, a lockfile, and your project's dependencies instal
 npx config-ripple --base main
 ```
 
-The base version is checked out in a temporary folder and installed there from its lockfile, with install scripts turned off. Your own files are not touched.
+The base version is checked out in a temporary folder and installed there from its lockfile, with install scripts turned off. Your own files are not touched. The folder is deleted afterwards. Outside CI that happens in the background, so it can take a moment to disappear.
 
 | Option | Meaning |
 |---|---|

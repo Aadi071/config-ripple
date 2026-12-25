@@ -13,6 +13,7 @@ export interface ConfigPlugin {
   configFiles: string[];
   /**
    * What to ask about, such as sample files, relative to `root`. Called once per side.
+   * For the head side that is while the base is still being installed.
    * `files` holds the tracked files that exist on both sides, with forward slashes.
    */
   targets(root: string, files: string[]): Promise<string[]>;

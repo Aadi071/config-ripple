@@ -15,7 +15,7 @@ interface ConfigPlugin {
 
 **`configFiles`** are glob patterns for the files in the repo that control the tool. A pull request that changes one of them is checked, and its changes are "possibly intended". Files that they import or extend are found for you.
 
-**`targets`** returns what to ask about, such as sample files or config files, relative to `root`. It is called for both versions, and the two lists are joined. `files` has every tracked file that exists in both, with forward slashes.
+**`targets`** returns what to ask about, such as sample files or config files, relative to `root`. It is called for both versions, and the two lists are joined. The call for the new version comes while the base version is still being installed. `files` has every tracked file that exists in both, with forward slashes.
 
 **`resolve`** returns the final settings for one target in one version. `root` is the folder of that version.
 

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -21,7 +21,7 @@ import { install, isDependencyFile, lockfileFinder, lockfileFolders, packageChan
 import { normalize } from "./normalize.js";
 import { eslint } from "./plugins/eslint.js";
 import { typescript } from "./plugins/typescript.js";
-import { stopAll } from "./process.js";
+import { deleteFolder, stopAll } from "./process.js";
 import { relatedFiles } from "./related.js";
 import { SetupError, type Change, type ConfigPlugin, type Label, type Report, type Roots, type Settings, type ToolReport } from "./types.js";
 
@@ -49,7 +49,7 @@ export async function check(options: Options): Promise<Result> {
   const worktrees: string[] = [];
   const cleanUp = (): void => {
     for (const dir of worktrees.splice(0)) removeWorktree(root, dir);
-    rmSync(temporary, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    deleteFolder(temporary);
   };
   const stop = (): void => {
     stopAll();
@@ -124,10 +124,18 @@ async function compareSides(
     for (const folder of list) await install(side, folder);
   };
   log(`Installing the base version (${baseCommit.slice(0, 9)})`);
-  await Promise.all([
-    installAll(roots.base, folders),
-    headCommit === undefined ? undefined : installAll(headRoot, lockfileFolders(configs(headFiles), headFiles)),
-  ]);
+  const headInstall = headCommit === undefined ? Promise.resolve() : installAll(headRoot, lockfileFolders(configs(headFiles), headFiles));
+  const installs = [installAll(roots.base, folders), headInstall];
+  // Reading the new version does not have to wait for the base version.
+  const headTargets = used.map(({ plugin }) => headInstall.then(() => plugin.targets(headRoot, common)));
+  const everything = Promise.allSettled([...installs, ...headTargets]);
+  try {
+    await Promise.all(installs);
+  } catch (error) {
+    // Programs that still run would keep the temporary folder from being deleted.
+    await everything;
+    throw error;
+  }
 
   // Steps 3 to 5: collect the final settings, make them comparable, and compare.
   log("Comparing the final settings");
@@ -137,8 +145,9 @@ async function compareSides(
   const manifests = allFiles.filter((file) => path.posix.basename(file) === "package.json" && folders.includes(lockfileOf(file) ?? ""));
   const [packages] = await Promise.all([
     packageChanges(roots.base, headRoot, manifests),
-    ...used.map(async ({ plugin, changedConfigFiles, label }) => {
-      const { pairs, unread } = await readBoth(plugin, roots, common);
+    ...used.map(async ({ plugin, changedConfigFiles, label }, i) => {
+      const lists = await Promise.all([plugin.targets(roots.base, common), headTargets[i]!]);
+      const { pairs, unread } = await readBoth(plugin, roots, lists.flat());
       const changes = compare(pairs, plugin.align?.bind(plugin))
         .filter((change) => !ignored(plugin.name, change.setting))
         .map((change): Change => ({ tool: plugin.name, label, ...change }));
@@ -153,8 +162,7 @@ async function compareSides(
   return { report, exitCode: exitCode(report, config) };
 }
 
-async function readBoth(plugin: ConfigPlugin, roots: Roots, files: string[]): Promise<{ pairs: Pair[]; unread: ToolReport["unread"] }> {
-  const lists = await Promise.all([plugin.targets(roots.base, files), plugin.targets(roots.head, files)]);
+async function readBoth(plugin: ConfigPlugin, roots: Roots, targets: string[]): Promise<{ pairs: Pair[]; unread: ToolReport["unread"] }> {
   const pairs: Pair[] = [];
   const unread: ToolReport["unread"] = [];
   const cleaned = new Map<Settings, Settings>();
@@ -166,7 +174,7 @@ async function readBoth(plugin: ConfigPlugin, roots: Roots, files: string[]): Pr
     return known;
   };
   await Promise.all(
-    [...new Set(lists.flat())].sort().map(async (target) => {
+    [...new Set(targets)].sort().map(async (target) => {
       const [before, after] = await Promise.allSettled([read(roots.base, target), read(roots.head, target)]);
       if (before.status === "fulfilled" && after.status === "fulfilled") {
         // When the tool covers the target on neither side, nothing was checked.
