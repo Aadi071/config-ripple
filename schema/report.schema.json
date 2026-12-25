@@ -1,0 +1,67 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "config-ripple report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["base", "head", "compared", "tools", "changes", "packages"],
+  "properties": {
+    "base": { "type": "string", "description": "Commit that the change is compared with" },
+    "head": { "type": "string", "description": "Commit that was checked, or \"working folder\"" },
+    "compared": { "type": "boolean", "description": "False when nothing relevant changed, so nothing was installed or compared" },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "checked", "unread", "changedConfigFiles", "notices"],
+        "properties": {
+          "name": { "type": "string" },
+          "checked": { "type": "integer", "minimum": 0, "description": "Files or configs read on both sides" },
+          "unread": {
+            "type": "array",
+            "description": "Files or configs that could not be read. They are not counted as unchanged",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["target", "problem"],
+              "properties": { "target": { "type": "string" }, "problem": { "type": "string" } }
+            }
+          },
+          "changedConfigFiles": { "type": "array", "items": { "type": "string" } },
+          "notices": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tool", "setting", "label", "targets"],
+        "properties": {
+          "tool": { "type": "string" },
+          "setting": { "type": "string", "description": "\"applies\" means that the tool started or stopped covering the target" },
+          "before": { "description": "Missing when the setting was not set, or the rule was off" },
+          "after": { "description": "Missing when the setting is not set, or the rule is off" },
+          "label": { "enum": ["hidden", "possibly-intended"] },
+          "targets": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+        }
+      }
+    },
+    "packages": {
+      "type": "array",
+      "description": "Installed packages whose versions changed. They are not claimed to be the cause",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "before", "after", "direct"],
+        "properties": {
+          "name": { "type": "string" },
+          "before": { "type": "array", "items": { "type": "string" } },
+          "after": { "type": "array", "items": { "type": "string" } },
+          "direct": { "type": "boolean", "description": "Named in a package.json of the repo" }
+        }
+      }
+    }
+  }
+}
