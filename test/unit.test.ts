@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, symlinkSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, test } from "vitest";
@@ -42,10 +42,15 @@ describe("compare", () => {
 test("normalize removes the folder, in every form, and the version in pnpm's folder names", () => {
   const root = path.resolve("some.folder");
   const resolver = path.join(root, "node_modules/.pnpm/@x+y@1.2.3_z@1.0.0/node_modules/@x/y/index.js");
+  const stored = (folder: string): string => path.join(root, "node_modules", folder, "a.js");
   const settings = { b: [resolver, pathToFileURL(root).href, `${root}-other`], a: { [root.replaceAll("\\", "/")]: 1 } };
   const result = normalize(settings, root);
   expect(result).toEqual({ a: { "<root>": 1 }, b: ["<root>/node_modules/@x/y/index.js", "<root>", `${root}-other`] });
   expect(Object.keys(result)).toEqual(["a", "b"]);
+  expect(normalize({ bun: stored(".bun/@x+y@1.2.3+759ce506b1ed1a42/node_modules/@x/y") }, root)).toEqual({ bun: "<root>/node_modules/@x/y/a.js" });
+  for (const name of ["@x-y-npm-1.2.3-c8e5f9bf73", "@x-y-npm-2.0.0-rc.1-0a1b2c3d4e", "@x-y-virtual-d41c4bf42e"]) {
+    expect(normalize({ yarn: stored(`.store/${name}/package`) }, root)).toEqual({ yarn: "<root>/node_modules/.store/@x-y/package/a.js" });
+  }
 });
 
 describe("config", () => {
@@ -107,14 +112,41 @@ describe("packages", () => {
     expect(["a/yarn.lock", "package.json", "b.json"].map(isDependencyFile)).toEqual([true, true, false]);
   });
 
-  test("reads versions from npm's and pnpm's folders", async () => {
-    const [base, head] = [temporaryFolder(), temporaryFolder()];
-    write(base, { "node_modules/a/package.json": { version: "1.0.0" }, "node_modules/a/node_modules/@s/b/package.json": { version: "1.0.0" }, "node_modules/same/package.json": { version: "3.0.0" } });
-    write(head, { "package.json": { devDependencies: { "@s/b": "2" } }, "node_modules/same/package.json": { version: "3.0.0" } });
-    for (const name of ["a@1.1.0_react@19.0.0", "@s+b@2.0.0", "local@file+x"]) mkdirSync(path.join(head, "node_modules/.pnpm", name), { recursive: true });
-    expect(await packageChanges(base, head, ["."], ["package.json"])).toEqual([
+  const installedIn = (files: Files, links: Record<string, string> = {}): string => {
+    const dir = temporaryFolder();
+    write(dir, Object.fromEntries(Object.entries(files).map(([name, version]) => [`${name}/package.json`, typeof version === "string" ? { version } : version])));
+    for (const [link, target] of Object.entries(links)) {
+      mkdirSync(path.dirname(path.join(dir, link)), { recursive: true });
+      symlinkSync(path.join(dir, target), path.join(dir, link), "junction");
+    }
+    return dir;
+  };
+
+  test("reads the versions that npm installed", async () => {
+    const base = installedIn({ "node_modules/a": "1.0.0", "node_modules/a/node_modules/@s/b": "1.0.0", "node_modules/same": "3.0.0" });
+    const head = installedIn({ ".": { devDependencies: { "@s/b": "2" } }, "node_modules/a": "1.1.0", "node_modules/@s/b": "2.0.0", "node_modules/same": "3.0.0" });
+    expect(await packageChanges(base, head, ["package.json"])).toEqual([
       { name: "@s/b", before: ["1.0.0"], after: ["2.0.0"], direct: true },
       { name: "a", before: ["1.0.0"], after: ["1.1.0"], direct: false },
+    ]);
+  });
+
+  test.for([
+    ["pnpm", ".pnpm/a@1.0.0/node_modules/a", ".pnpm/a@1.0.0/node_modules/@s/b", ".pnpm/@s+b@2.0.0/node_modules/@s/b"],
+    ["Bun", ".bun/a@1.0.0/node_modules/a", ".bun/a@1.0.0/node_modules/@s/b", ".bun/@s+b@2.0.0+759ce506b1ed1a42/node_modules/@s/b"],
+    ["Yarn", ".store/a-npm-1.0.0-c8e5f9bf73/package", ".store/a-npm-1.0.0-c8e5f9bf73/node_modules/@s/b", ".store/@s-b-virtual-d41c4bf42e/package"],
+  ] as const)("follows the links that %s makes, and leaves out versions that are no longer used", async ([, a, dependency, b]) => {
+    const old = b.replace("2.0.0", "1.0.0").replace("d41c4bf42e", "0a1b2c3d4e");
+    const store = { [`node_modules/${a}`]: "1.0.0", [`node_modules/${old}`]: "1.0.0", "packages/web": { name: "web", version: "5.0.0" } };
+    // Only the package in packages/web uses "a". The root links to that package.
+    const links = { "packages/web/node_modules/a": `node_modules/${a}`, "node_modules/web": "packages/web" };
+    const base = installedIn(store, { ...links, [`node_modules/${dependency}`]: `node_modules/${old}` });
+    const head = installedIn({ ...store, [`node_modules/${b}`]: "2.0.0" }, { ...links, [`node_modules/${dependency}`]: `node_modules/${b}` });
+    const manifests = ["package.json", "packages/web/package.json"];
+    expect(await packageChanges(base, head, manifests)).toEqual([{ name: "@s/b", before: ["1.0.0"], after: ["2.0.0"], direct: false }]);
+    expect(await packageChanges(installedIn({}), head, manifests)).toEqual([
+      { name: "@s/b", before: [], after: ["2.0.0"], direct: false },
+      { name: "a", before: [], after: ["1.0.0"], direct: false },
     ]);
   });
 });

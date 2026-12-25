@@ -124,7 +124,8 @@ Optional file `config-ripple.config.json` in the repo root:
 
 - `tsc --showConfig` does not print the defaults built into TypeScript. When the TypeScript version changes, the report says that these may also have changed.
 - A rule can behave differently in a new version while its settings stay the same. This is not detected.
-- The old `.eslintrc` format and Yarn Plug'n'Play are not supported.
+- The old `.eslintrc` format is not supported.
+- Yarn Plug'n'Play, the default in newer Yarn versions, is not supported. Yarn needs `nodeLinker: node-modules` or `nodeLinker: pnpm`.
 - A rule that is off and a rule that is not set count as the same.
 
 ## Contributing

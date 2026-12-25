@@ -120,6 +120,8 @@ describe("files and configs that cannot be compared", () => {
     const dir = repo(...upgrade);
     rmSync(path.join(dir, "node_modules"), { recursive: true });
     await expect(run(dir)).rejects.toThrow("Install them first");
+    write(dir, { ".pnp.cjs": "" });
+    await expect(run(dir)).rejects.toThrow("Yarn Plug'n'Play is not supported");
     const other = repo({ files: withPreset });
     write(other, { ".gitignore": "node_modules\npackage-lock.json\n" });
     git(other, "rm", "--quiet", "--cached", "package-lock.json");

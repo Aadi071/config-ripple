@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, type Dirent } from "node:fs";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import { run } from "./process.js";
 import { SetupError, type PackageChange } from "./types.js";
@@ -18,17 +18,27 @@ export const isDependencyFile = (file: string): boolean => {
   return name === "package.json" || name in LOCKFILES;
 };
 
-/** The folders whose lockfiles cover these files: for each file, the nearest one upwards. */
-export function lockfileFolders(files: string[], tracked: string[]): string[] {
+/** Find the folder of the lockfile that covers a file: the nearest one upwards. */
+export function lockfileFinder(tracked: string[]): (file: string) => string | undefined {
   const folders = new Set(tracked.filter((file) => path.posix.basename(file) in LOCKFILES).map((file) => path.posix.dirname(file)));
-  const used = new Set<string>();
-  for (const file of files) {
+  return (file) => {
     for (let dir = path.posix.dirname(file); ; dir = path.posix.dirname(dir)) {
-      if (folders.has(dir)) used.add(dir);
-      if (folders.has(dir) || dir === ".") break;
+      if (folders.has(dir)) return dir;
+      if (dir === ".") return undefined;
     }
-  }
-  return [...used];
+  };
+}
+
+/** The folders whose lockfiles cover these files. */
+export function lockfileFolders(files: string[], tracked: string[]): string[] {
+  const folders = files.map(lockfileFinder(tracked)).filter((folder) => folder !== undefined);
+  return [...new Set(folders)];
+}
+
+/** With Plug'n'Play there is no node_modules, and tools only start through Yarn. */
+export function refusePlugAndPlay(dir: string): void {
+  if (!existsSync(path.join(dir, ".pnp.cjs"))) return;
+  throw new SetupError(`Yarn Plug'n'Play is not supported. Both versions need "nodeLinker: node-modules" in .yarnrc.yml`);
 }
 
 /** Install exactly what the lockfile says, without running any install script. */
@@ -59,12 +69,14 @@ export async function install(root: string, folder: string): Promise<void> {
     const where = folder === "." ? "" : ` in ${folder}`;
     throw new SetupError(`The base version could not be installed${where} with ${manager}: ${reason}`);
   }
+  refusePlugAndPlay(dir);
 }
 
 type Versions = Map<string, Set<string>>;
 
-/** Compare the packages that are really installed, so this works the same for every package manager. */
-export async function packageChanges(base: string, head: string, folders: string[], manifests: string[]): Promise<PackageChange[]> {
+/** Compare the packages that are really installed for these package.json files, whichever package manager did it. */
+export async function packageChanges(base: string, head: string, manifests: string[]): Promise<PackageChange[]> {
+  const folders = manifests.map((file) => path.posix.dirname(file));
   const [before, after] = await Promise.all([installed(base, folders), installed(head, folders)]);
   const direct = new Set<string>();
   for (const file of manifests) {
@@ -84,36 +96,45 @@ export async function packageChanges(base: string, head: string, folders: string
     .sort((a, b) => Number(b.direct) - Number(a.direct) || a.name.localeCompare(b.name));
 }
 
-async function installed(root: string, folders: string[]): Promise<Versions> {
+/**
+ * Follow the packages from each node_modules folder, as Node does. pnpm, Bun and Yarn can keep packages in a folder of
+ * their own and link to them. That folder is not read directly, because it can still hold versions that are no longer used.
+ */
+async function installed(folder: string, places: string[]): Promise<Versions> {
+  const root = await realpath(folder);
   const versions: Versions = new Map();
-  const add = (name: string, version: string): void => {
-    versions.set(name, (versions.get(name) ?? new Set()).add(version));
-  };
+  const seen = new Set<string>();
+  const isNew = (dir: string): boolean => !seen.has(dir) && Boolean(seen.add(dir));
   const visit = async (modules: string, scope = ""): Promise<void> => {
+    if (!isNew(modules)) return;
     const entries: Dirent[] = await readdir(modules, { withFileTypes: true }).catch(() => []);
     await Promise.all(
       entries.map(async (entry) => {
-        const dir = path.join(modules, entry.name);
-        // Links lead to pnpm's own folder, which is read below, or to packages of the repo itself.
-        if (!entry.isDirectory()) return;
-        if (entry.name === ".pnpm") {
-          for (const name of await readdir(dir)) {
-            const match = /^((?:@[^+@]+\+)?[^@]+)@(\d[^_(]*)/.exec(name);
-            if (match) add(match[1]!.replace("+", "/"), match[2]!);
-          }
-        } else if (entry.name.startsWith("@") && !scope) await visit(dir, `${entry.name}/`);
-        else if (!entry.name.startsWith(".")) {
-          try {
-            const { version } = JSON.parse(await readFile(path.join(dir, "package.json"), "utf8")) as { version?: string };
-            if (version) add(scope + entry.name, version);
-          } catch {
-            return;
-          }
-          await visit(path.join(dir, "node_modules"));
+        if (entry.name.startsWith(".")) return;
+        let dir = path.join(modules, entry.name);
+        if (entry.name.startsWith("@") && !scope) return visit(dir, `${entry.name}/`);
+        const around: string[] = [];
+        if (entry.isSymbolicLink()) {
+          dir = await realpath(dir).catch(() => "");
+          const inside = dir.startsWith(root + path.sep) ? dir.slice(root.length) : dir;
+          const at = inside.lastIndexOf(`${path.sep}node_modules${path.sep}`);
+          // Otherwise it is a package of the repo itself.
+          if (at < 0) return;
+          // Its dependencies are next to it (pnpm and Bun), or next to its folder (Yarn).
+          around.push(dir.slice(0, dir.length - inside.length + at + "/node_modules".length), path.join(dir, "../node_modules"));
         }
+        if (!isNew(dir)) return;
+        try {
+          const { version } = JSON.parse(await readFile(path.join(dir, "package.json"), "utf8")) as { version?: string };
+          const name = scope + entry.name;
+          if (version) versions.set(name, (versions.get(name) ?? new Set()).add(version));
+        } catch {
+          return;
+        }
+        await Promise.all([path.join(dir, "node_modules"), ...around].map((next) => visit(next)));
       }),
     );
   };
-  for (const folder of folders) await visit(path.join(root, folder, "node_modules"));
+  await Promise.all(places.map((place) => visit(path.join(root, place, "node_modules"))));
   return versions;
 }
