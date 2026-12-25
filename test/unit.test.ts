@@ -180,11 +180,41 @@ describe("report", () => {
   });
 
   test("long lists are folded, and a comment stays below GitHub's limit", () => {
-    const many = Array.from({ length: 30 }, (_, i) => change(`rule-${i}`, ["warn"], ["error"]));
+    const many = Array.from({ length: 30 }, (_, i) => change(`rule-${i}`, ["error", { max: 1 }], ["error", { max: 2 }]));
     expect(markdown(report(many))).toContain("<summary>10 more</summary>");
     const short = markdown(report(many), 1000);
     expect(short.length).toBeLessThan(1000);
     expect(short).toContain("30 settings changed");
+  });
+
+  test("five or more equal changes for the same files become one entry, and no setting is lost", () => {
+    const off = Array.from({ length: 12 }, (_, i) => change(`off-${i}`, i ? ["error"] : ["error", { a: 1 }], undefined));
+    const globals = Array.from({ length: 5 }, (_, i) => change(`globals.g${i}`, undefined, "readonly"));
+    const all = report([...off, ...globals]);
+    const output = text(all);
+    expect(output).toContain("  12 rules: error (some with options) → off\n    1 file: a.js\n    off-0, off-1,");
+    expect(output).toContain("off-9 and 2 more, see --verbose\n");
+    expect(output).toContain("  5 settings: not set → readonly\n    1 file: a.js\n    globals.g0, globals.g1, globals.g2, globals.g3, globals.g4\n");
+    expect(output).toContain("17 settings changed: 17 hidden.");
+    for (const { setting } of all.changes) {
+      expect(text(all, true)).toContain(`\n  ${setting}: `);
+      expect(markdown(all)).toContain(`\`${setting}\``);
+    }
+    expect(markdown(all)).toContain("| 12 rules | `error (some with options)` | `off` | `a.js` |");
+  });
+
+  test("changes that differ in files, direction or options keep their own entry", () => {
+    const four = (name: string, before: unknown, after: unknown, more: Partial<Change> = {}) => Array.from({ length: 4 }, (_, i) => change(`${name}-${i}`, before, after, more));
+    const separate = [
+      ...four("off", ["error"], undefined),
+      ...four("other-file", ["error"], undefined, { targets: ["b.js"] }),
+      ...four("was-warn", ["warn"], undefined),
+      ...four("on", undefined, ["error"]),
+      ...Array.from({ length: 6 }, (_, i) => change(`options-${i}`, ["error", { max: 1 }], ["error", { max: 2 }])),
+      ...Array.from({ length: 6 }, (_, i) => change(`stricter-${i}`, ["warn", { max: 1 }], ["error", { max: 2 }])),
+    ];
+    for (const { setting } of separate) expect(text(report(separate))).toContain(`\n  ${setting}: `);
+    expect(text(report(separate))).toContain('options-0: error {"max":1} → error {"max":2}');
   });
 
   test("a check with gaps never reads as a clean result", () => {

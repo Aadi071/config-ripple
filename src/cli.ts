@@ -17,7 +17,7 @@ Options:
       --head <ref>     check this instead of the working folder
   -f, --format <name>  text (default), json, or github (job summary and comment)
   -c, --config <file>  config file, relative to the repo root
-      --verbose        show long lists in full
+      --verbose        show long lists in full, and every change on its own
   -h, --help           show this help
   -v, --version        show the version
 

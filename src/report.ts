@@ -71,6 +71,46 @@ function describe(change: Change, length: number): { setting: string; before: st
   return { setting: change.setting, before, after };
 }
 
+/** This many equal changes for the same files become one entry. */
+const GROUP = 5;
+const NAMED = 10;
+const OPTIONS = " (some with options)";
+
+/** What a change has in common with others. A rule whose options changed is never grouped, because the options matter. */
+function direction({ setting, before, after }: Change): string | undefined {
+  if (setting === APPLIES) return undefined;
+  const [from, to] = [severity(before) ?? "off", severity(after) ?? "off"];
+  if (from === "off" && to === "off") return JSON.stringify([before, after]);
+  const options = (value: unknown): string => JSON.stringify((value as unknown[]).slice(1));
+  if (from === to || (from !== "off" && to !== "off" && options(before) !== options(after))) return undefined;
+  return `${from} ${to}`;
+}
+
+/** Put equal changes for the same files together, where the first of them stands. */
+function grouped(changes: Change[]): Change[][] {
+  const groups = new Map<unknown, Change[]>();
+  for (const change of changes) {
+    const kind = direction(change);
+    const key = kind === undefined ? change : JSON.stringify([kind, change.targets]);
+    groups.set(key, [...(groups.get(key) ?? []), change]);
+  }
+  const large = new Map([...groups.values()].filter((group) => group.length >= GROUP).map((group) => [group[0]!, group]));
+  const inside = new Set([...large.values()].flat());
+  return changes.flatMap((change) => (large.has(change) ? [large.get(change)!] : inside.has(change) ? [] : [[change]]));
+}
+
+/** One entry for a group. Options differ from rule to rule, so it only says that there are some. */
+function describeGroup(group: Change[]): { setting: string; before: string; after: string } {
+  const { before, after } = group[0]!;
+  const rules = Boolean(severity(before) ?? severity(after));
+  const side = (key: "before" | "after", other: unknown): string => {
+    const level = severity(group[0]![key]);
+    if (!level) return show(group[0]![key], other);
+    return group.some((change) => (change[key] as unknown[]).length > 1) ? level + OPTIONS : level;
+  };
+  return { setting: `${group.length} ${rules ? "rules" : "settings"}`, before: side("before", after), after: side("after", before) };
+}
+
 const unit = (tool: string): string => (tool === "typescript" ? "config" : "file");
 
 /** How much was looked at, so that nobody reads more into the result. */
@@ -105,10 +145,14 @@ export function text(report: Report, verbose = false): string {
   if (lines.length) lines.push("");
   for (const { label, tool, changes } of sections(report)) {
     lines.push(`${TITLES[label]}, ${nameOf(tool.name)} (${changes.length}): ${explain(label, tool)}`);
-    for (const change of changes) {
-      const { setting, before, after } = describe(change, verbose ? Infinity : 100);
+    for (const group of verbose ? changes.map((change) => [change]) : grouped(changes)) {
+      const change = group[0]!;
+      const { setting, before, after } = group.length > 1 ? describeGroup(group) : describe(change, verbose ? Infinity : 100);
       const where = covers(change, tool);
       lines.push(`  ${setting}: ${before} → ${after}`, `    ${where} ${unit(tool.name)}${where === "1" ? "" : "s"}: ${some(change.targets, limit)}`);
+      if (group.length === 1) continue;
+      const incomplete = group.length > NAMED || [before, after].some((value) => value.endsWith(OPTIONS));
+      lines.push(`    ${some(group.map((item) => item.setting), NAMED)}${incomplete ? ", see --verbose" : ""}`);
     }
     lines.push("");
   }
@@ -152,14 +196,20 @@ export function markdown(report: Report, limit = 60_000): string {
     const sentence = label !== "hidden" && tool.changedConfigFiles.length ? why : capital(why);
     lines.push(`#### ${TITLES[label]}: ${plain(nameOf(tool.name))} (${changes.length})`, "", `${plain(sentence)}.`, "");
     const head = [`| Setting | Before | After | ${capital(unit(tool.name))}s |`, "|---|---|---|---|"];
-    const rows = changes.map((change) => {
-      const { setting, before, after } = describe(change, 160);
+    const groups = grouped(changes);
+    const rows = groups.map((group) => {
+      const change = group[0]!;
+      const { setting, before, after } = group.length > 1 ? describeGroup(group) : describe(change, 160);
       const files = covers(change, tool);
       const where = change.targets.length === 1 ? code(change.targets[0]!) : files.startsWith("all") ? files : `${files}: ${code(kinds(change.targets))}`;
-      return `| ${code(setting)} | ${code(before)} | ${code(after)} | ${where} |`;
+      return `| ${group.length > 1 ? setting : code(setting)} | ${code(before)} | ${code(after)} | ${where} |`;
     });
     lines.push(...head, ...rows.slice(0, ROWS), "");
     if (rows.length > ROWS) lines.push(...fold(`${rows.length - ROWS} more`, [...head, ...rows.slice(ROWS)]));
+    for (const group of groups.filter((item) => item.length > 1)) {
+      const { setting, before, after } = describeGroup(group);
+      lines.push(...fold(`The ${setting}: ${plain(before)} → ${plain(after)}`, [group.map((change) => code(change.setting)).join(", ")]));
+    }
   }
 
   for (const tool of report.tools.filter((item) => item.unread.length)) {
