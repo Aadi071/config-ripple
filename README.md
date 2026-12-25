@@ -42,7 +42,7 @@ The base version is checked out in a temporary folder and installed there from i
 | `[folder]` | Any folder in the repo. Default: the current one |
 | `-b, --base` | Branch, tag or commit to compare with, from the point where the branches split |
 | `--head` | Check this branch, tag or commit instead of the working folder |
-| `-f, --format` | `text`, `json`, or `github` (job summary and pull request comment) |
+| `-f, --format` | `text`, `json`, `markdown` (the comment, printed), or `github` (job summary and pull request comment) |
 | `-c, --config` | Config file, relative to the repo root |
 | `--verbose` | Show long lists in full, and every change on its own instead of grouped |
 

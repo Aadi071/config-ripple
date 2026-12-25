@@ -15,7 +15,7 @@ Options:
   -b, --base <ref>     branch, tag or commit to compare with, from where the branches
                        split. Not needed for a pull request in GitHub Actions
       --head <ref>     check this instead of the working folder
-  -f, --format <name>  text (default), json, or github (job summary and comment)
+  -f, --format <name>  text (default), json, markdown, or github (job summary and comment)
   -c, --config <file>  config file, relative to the repo root
       --verbose        show long lists in full, and every change on its own
   -h, --help           show this help
@@ -64,7 +64,7 @@ async function main(): Promise<number> {
       ...(pullRequest && { pullRequest }),
       log: (message) => console.error(message),
     });
-    console.log(format === "json" ? JSON.stringify(report, null, 2) : text(report, values.verbose || format === "github"));
+    console.log(format === "json" ? JSON.stringify(report, null, 2) : format === "markdown" ? markdown(report) : text(report, values.verbose || format === "github"));
     if (format === "github") await publish(markdown(report), report.changes.length > 0 || exitCode === 2, pullRequest);
     return exitCode;
   } catch (error) {
