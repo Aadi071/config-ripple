@@ -31,7 +31,7 @@ npm run build && node dist/cli.js path/to/a/repo --base main
 
 ## Tests
 
-Tests create small Git repos with a "before" and an "after". See `test/fixture.ts`. Presets are packed into the repo itself, so the tests need no network. A bug fix needs a test that fails without it.
+Tests create small Git repos with a "before" and an "after". See `test/fixture.ts`. Presets are packed into the repo itself, so the tests need no network. Only `npm run test:managers` does: it downloads pnpm, Yarn and Bun, and runs the same upgrade with each of them. A bug fix needs a test that fails without it.
 
 ## Good first contributions
 
