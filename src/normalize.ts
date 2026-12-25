@@ -24,8 +24,9 @@ export function normalize(settings: Settings, root: string): Settings {
     return (
       cleaned
         .replaceAll("\\", "/")
-        // pnpm puts the version of a package in its folder name.
-        .replace(/\/node_modules\/\.pnpm\/[^/]+(?=\/node_modules\/)/g, "")
+        // pnpm, Bun and Yarn can put the version of a package in a folder name.
+        .replace(/\/node_modules\/\.(?:pnpm|bun)\/[^/]+(?=\/node_modules\/)/g, "")
+        .replace(/(\/node_modules\/\.store\/[^/]+?)-(?:npm-[^/]+|virtual)-[0-9a-f]+(?=\/)/g, "$1")
         // ESLint adds the time of the file to the address of its config.
         .replace(/\?mtime=\d+/g, "")
     );

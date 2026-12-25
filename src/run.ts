@@ -17,7 +17,7 @@ import {
   splitPoint,
   type PullRequest,
 } from "./git.js";
-import { install, isDependencyFile, lockfileFolders, packageChanges } from "./install.js";
+import { install, isDependencyFile, lockfileFinder, lockfileFolders, packageChanges, refusePlugAndPlay } from "./install.js";
 import { normalize } from "./normalize.js";
 import { eslint } from "./plugins/eslint.js";
 import { typescript } from "./plugins/typescript.js";
@@ -115,6 +115,7 @@ async function compareSides(
   let folders = lockfileFolders(configs([...baseFiles, ...headFiles]), baseFiles);
   if (!folders.length) throw new SetupError("The base version has no lockfile, so its dependencies cannot be known");
   if (headCommit === undefined) {
+    for (const folder of folders) refusePlugAndPlay(path.join(headRoot, folder));
     folders = folders.filter((folder) => existsSync(path.join(headRoot, folder, "node_modules")));
     if (!folders.length) throw new SetupError("The dependencies are not installed. Install them first, for example with: npm ci");
   }
@@ -131,8 +132,11 @@ async function compareSides(
   // Steps 3 to 5: collect the final settings, make them comparable, and compare.
   log("Comparing the final settings");
   const ignored = ignoreTest(config.ignore);
+  const allFiles = [...new Set([...baseFiles, ...headFiles])];
+  const lockfileOf = lockfileFinder(allFiles);
+  const manifests = allFiles.filter((file) => path.posix.basename(file) === "package.json" && folders.includes(lockfileOf(file) ?? ""));
   const [packages] = await Promise.all([
-    packageChanges(roots.base, headRoot, folders, headFiles.filter((file) => path.posix.basename(file) === "package.json")),
+    packageChanges(roots.base, headRoot, manifests),
     ...used.map(async ({ plugin, changedConfigFiles, label }) => {
       const { pairs, unread } = await readBoth(plugin, roots, common);
       const changes = compare(pairs, plugin.align?.bind(plugin))
