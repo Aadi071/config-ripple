@@ -2,7 +2,7 @@ import path from "node:path";
 import { severity } from "./compare.js";
 import { APPLIES, LABELS, type Change, type Label, type PackageChange, type Report, type ToolReport } from "./types.js";
 
-export const FORMATS = ["text", "json", "github"] as const;
+export const FORMATS = ["text", "json", "markdown", "github"] as const;
 export type Format = (typeof FORMATS)[number];
 
 const NAMES: Record<string, string> = { eslint: "ESLint", typescript: "TypeScript" };

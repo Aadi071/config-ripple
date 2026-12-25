@@ -65,6 +65,18 @@ test("JSON output follows the schema", async () => {
   expect(report).toMatchObject({ compared: true, changes: [{ tool: "eslint" }, { tool: "typescript" }] });
 });
 
+test("markdown format prints only the comment Markdown", async () => {
+  const dir = repo({ files: { ...code, "eslint.config.js": 'export default [{ rules: { "no-var": "warn" } }];' } });
+  write(dir, { "eslint.config.js": 'export default [{ rules: { "no-var": "error" } }];' });
+  const { code: exit, stdout } = await cli(["--base", "main", "--format", "markdown"], dir);
+  expect(exit).toBe(0);
+  expect(stdout).toMatch(/^### config-ripple\n/);
+  expect(stdout).toContain("| `no-var` | `warn` | `error` |");
+  expect(stdout).not.toContain("no-var: warn");
+  const help = await cli(["--help"], dir);
+  expect(help.stdout).toContain("text (default), json, markdown, or github");
+});
+
 describe("F3: ESLint rules", () => {
   test("added, removed and changed rules, with options", async () => {
     const { changes } = await compareVersions(
