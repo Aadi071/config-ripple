@@ -42,7 +42,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc",
-    "test": "npm run build && vitest run",
+    "test": "npm run build && vitest run --exclude test/managers.test.ts",
+    "test:managers": "npm run build && vitest run test/managers.test.ts",
     "prepack": "npm run build"
   },
   "dependencies": {

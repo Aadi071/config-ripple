@@ -54,7 +54,7 @@ export function commit(dir: string, message: string): string {
   return git(dir, "rev-parse", "HEAD");
 }
 
-const manifest = (name: string, { version, files, scripts }: Package): object => ({
+export const manifest = (name: string, { version, files, scripts }: Package): object => ({
   name,
   version,
   type: "module",
@@ -63,7 +63,7 @@ const manifest = (name: string, { version, files, scripts }: Package): object =>
 });
 
 /** The smallest tar file that npm accepts, so that fixtures install without a network. */
-function pack(name: string, content: Package): Buffer {
+export function pack(name: string, content: Package): Buffer {
   const blocks: Buffer[] = [];
   for (const [file, value] of Object.entries({ ...content.files, "package.json": manifest(name, content) })) {
     const data = Buffer.from(asText(value as string | object));
