@@ -44,7 +44,7 @@ The base version is checked out in a temporary folder and installed there from i
 | `--head` | Check this branch, tag or commit instead of the working folder |
 | `-f, --format` | `text`, `json`, or `github` (job summary and pull request comment) |
 | `-c, --config` | Config file, relative to the repo root |
-| `--verbose` | Show long lists in full |
+| `--verbose` | Show long lists in full, and every change on its own instead of grouped |
 
 JSON output follows [`schema/report.schema.json`](schema/report.schema.json).
 
