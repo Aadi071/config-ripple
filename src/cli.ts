@@ -64,7 +64,7 @@ async function main(): Promise<number> {
       ...(pullRequest && { pullRequest }),
       log: (message) => console.error(message),
     });
-    console.log(format === "json" ? JSON.stringify(report, null, 2) : format === "markdown" ? markdown(report) : text(report, values.verbose || format === "github"));
+    console.log(format === "json" ? JSON.stringify(report, null, 2) : format === "markdown" ? markdown(report, Infinity) : text(report, values.verbose || format === "github"));
     if (format === "github") await publish(markdown(report), report.changes.length > 0 || exitCode === 2, pullRequest);
     return exitCode;
   } catch (error) {
