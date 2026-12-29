@@ -240,4 +240,47 @@ describe("F11: plugins for more tools", () => {
     );
     expect(changes).toEqual(["possibly-intended prettier tabWidth: 2 -> 4"]);
   });
+
+  test("the Stylelint example finds a hidden preset change only for covered stylesheets", async () => {
+    const plugin = path.resolve(import.meta.dirname, "../examples/stylelint-plugin.mjs");
+    const files = {
+      "stylelint-plugin.mjs": `export { default } from ${JSON.stringify(pathToFileURL(plugin).href)};\n`,
+      "config-ripple.config.json": { plugins: ["./stylelint-plugin.mjs"] },
+      "src/.stylelintrc.json": { extends: "stylelint-config-acme" },
+      "src/site.css": "",
+      "outside.css": "",
+      "unconfigured.css": "",
+      "broken.css": "",
+    };
+    // A local dual package keeps the fixture offline and catches use of the deprecated CommonJS entry.
+    const stylelint: Package = {
+      version: "16.0.0",
+      files: {
+        "package.json": {
+          exports: { ".": { import: { default: "./index.mjs" }, require: "./index.cjs" }, "./package.json": "./package.json" },
+        },
+        "index.cjs": 'throw new Error("Use the ES module");',
+        "index.mjs": `import rules from "stylelint-config-acme";
+          export default { async resolveConfig(file) {
+            if (file.endsWith("outside.css")) return undefined;
+            if (file.endsWith("unconfigured.css")) {
+              throw Object.assign(new Error("No configuration provided for " + file), { name: "ConfigurationError" });
+            }
+            if (file.endsWith("broken.css")) throw Object.assign(new Error("Invalid config"), { name: "ConfigurationError" });
+            return { rules };
+          } };`,
+      },
+    };
+    const packages = (version: string, rules: object) => ({
+      stylelint,
+      "stylelint-config-acme": { version, files: { "package.json": { exports: "./index.js" }, "index.js": `export default ${JSON.stringify(rules)};` } },
+    });
+    const { changes, report } = await compareVersions(
+      { files, packages: packages("1.0.0", {}) },
+      { packages: packages("2.0.0", { "block-no-empty": [true] }) },
+    );
+    expect(changes).toEqual(["hidden stylelint block-no-empty: undefined -> [true]"]);
+    expect(report.changes[0]?.targets).toEqual(["src/site.css"]);
+    expect(report.tools).toMatchObject([{ checked: 1, unread: [{ target: "broken.css", problem: expect.stringContaining("Invalid config") }] }]);
+  });
 });
