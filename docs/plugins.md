@@ -25,7 +25,10 @@ interface ConfigPlugin {
 - Throw when the settings cannot be read. The target is then listed as "not checked".
 - Do not sort keys or remove the folder from paths. That is done for you.
 
-[`examples/prettier-plugin.mjs`](../examples/prettier-plugin.mjs) is a small, complete example.
+Two complete examples:
+
+- [Prettier](../examples/prettier-plugin.mjs) samples one file per folder and extension.
+- [Stylelint](../examples/stylelint-plugin.mjs) compares the final rules for each CSS, SCSS and Less file, including file-specific overrides. Use it with Stylelint 16 or later and a `.stylelintrc`, `.stylelintrc.*` or `stylelint.config.*` file. Copy the example into your repo and add `{ "plugins": ["./stylelint-plugin.mjs"] }` to `config-ripple.config.json`.
 
 ## Optional parts
 
